@@ -1,0 +1,131 @@
+https://hub.docker.com/_/mysql
+1) docker pull mysql:8.0.44-debian -> descargar la imagen
+2) docker run --name mysql -e MYSQL_ROOT_PASSWORD=mysql -d mysql:8.0.44-debian -> arranca el contenedor
+   docker run --name mysql -e MYSQL_ROOT_PASSWORD=mysql -p 3306:3306 -d mysql:8.0.44-debian  --> el correcto por que le estas diciendo a que puerto conectarte
+
+SI TE EQUIVOCAS HACES ESTO PARAS EL CONTENEDOR Y LO BORRAS Y EJECUTAS EL DOCKER RUN
+
+    docker stop mysql
+    docker rm mysql
+
+3) docker exec -it mysql mysql -u root -p -> con esto entras al sistema de mysql pero pide contraseña es : mysql
+OPCIONAL : puedes crear un usuario tambien 
+
+CREATE USER 'nuevo_usuario'@'%' IDENTIFIED BY 'clave';
+GRANT ALL PRIVILEGES ON *.* TO 'nuevo_usuario'@'%';
+
+2.1) es la misma forma que la opcion 2 solo que aqui te crea un contenedor con un usuario adicional. 
+
+    docker run --name mysql \
+  -e MYSQL_ROOT_PASSWORD=mysql \
+  -e MYSQL_DATABASE=administracion \
+  -e MYSQL_USER=root \
+  -e MYSQL_PASSWORD=mysql \
+  -d mysql:8.0.44-debian
+
+***************** COMO IMPORTO BASES DE DATOS SQL A MYSQL MEDIANTE DATAGRIP ***************************************
+
+¡Tu pregunta es muy común para quienes recién usan DataGrip y quieren importar una base desde un archivo `.sql` de MySQL!
+
+## ¿Por qué no funciona la importación?
+
+La pantalla que ves en ![image2](image2) está intentando importar **como si fuera un archivo CSV**.  
+Tu archivo (`administracion.sql`) **no es CSV**, es un **dump SQL**.  
+Un dump SQL contiene instrucciones **SQL** como `CREATE TABLE`, `INSERT INTO`, etc. DataGrip debe ejecutar esas sentencias, ¡no importarlas como si fueran datos tabulares!
+
+---
+
+## **Cómo importar un archivo dump (`.sql`) correctamente en DataGrip (MySQL):**
+
+### **Método 1: Ejecutar el SQL directamente**
+1. **Abre DataGrip y conecta a tu MySQL** (ya tienes el contenedor corriendo y configurado).
+2. **Haz clic derecho sobre la conexión MySQL** (Ej: `mysql@localhost`).
+3. Selecciona **"New" → "SQL script"**.
+4. **Abre tu archivo `administracion.sql`** en DataGrip (puedes arrastrar, o abrir con Ctrl+O).
+5. **Copia todo el contenido** de `administracion.sql` y pégalo en el script.
+6. Selecciona la base de datos destino (ej: `administracion`), o crea la base antes si aún no existe:
+   ```sql
+   CREATE DATABASE administracion;
+   USE administracion;
+   ```
+7. **Ejecuta el script completo** (ícono de “Play” o Ctrl+Enter).
+   - DataGrip ejecutará todas las sentencias: crea tablas, inserta datos, etc.
+
+---
+
+### **Método 2: Uso de la terminal MySQL**
+1. Copia el archivo `administracion.sql` al directorio local.
+2. Abre tu terminal y ejecuta:
+   ```bash
+   docker exec -i mysql mysql -u root -pmysql administracion < /path/to/administracion.sql
+   ```
+   Esto aplicará todo el dump a tu MySQL del contenedor.
+
+---
+
+### **¿Por qué falló tu intento?**
+La opción “Import” que usaste intenta leer el archivo como elementos tabulares (CSV, Excel), **no interpreta sentencias SQL**.  
+Por eso ves los comentarios como columnas y no como instrucciones SQL.
+
+---
+
+## **Resumen**
+
+- Para importar dumps MySQL (`.sql`), **debes ejecutar las sentencias SQL**, no importarlas como datos.
+- Usa el editor SQL de DataGrip, pega el contenido y ejecútalo.
+- Alternativamente, hazlo desde terminal con el cliente `mysql`.
+
+
+
+***********************************DOCKER COMPOSEYML*****************************************
+
+version: '3.8'
+
+services:
+  db:
+    image: mysql:8.0.44-debian
+    container_name: mysql_server
+    restart: always
+    environment:
+      MYSQL_DATABASE: gadget_plus
+      MYSQL_USER: debuggeandoideas
+      MYSQL_PASSWORD: secret
+      MYSQL_ROOT_PASSWORD: root_pw
+    ports:
+      - "3306:3306"
+    volumes:
+      - ./sql/create_schema.sql:/docker-entrypoint-initdb.d/create_schema.sql
+      - ./sql/data.sql:/docker-entrypoint-initdb.d/data.sql
+      
+      
+************************************************************************************
+version: '3.8'
+
+services:
+  mysql:
+    image: mysql:8.0.44-debian
+    container_name: mysql
+    restart: always
+    environment:
+      MYSQL_DATABASE: administracion
+      MYSQL_ROOT_PASSWORD: mysql
+    ports:
+      - "3306:3306"
+    volumes:
+      - ./sql/administracion.sql:/docker-entrypoint-initdb.d/administracion.sql     
+      
+***********************PASOS PARA CORRER LIMPIAMENTE*************************************
+
+docker compose down     # Elimina el contenedor y redes
+docker volume rm nombre_del_volumen   # Borra el volumen de datos si lo quieres desde cero (puedes verlo con 'docker volume ls')
+docker compose up -d    # Levanta todo nuevamente, ejecutando el SQL al inicio
+docker compose up -d       
+
+
+***********ERRORES QUE NO TE CARGA CON EL COMPOSE.YML
+BORRA LOS UNLOCKS DEL ARCHIVO SQL LO QUE HACE QUE NO CARGUE BIEN EL COMPOSE.YML
+EJECUTA ->
+
+grep -vE "LOCK TABLES|UNLOCK TABLES|ALTER TABLE.*DISABLE KEYS|ALTER TABLE.*ENABLE KEYS" administracion.sql > administracion_limpio.sql
+
+
